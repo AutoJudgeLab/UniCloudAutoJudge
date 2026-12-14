@@ -1,0 +1,10 @@
+# Add when the worker runs on a separate VM (infrastructure/terraform/oci): publishes Redis and the
+# private worker API on the app host's PRIVATE address only. The OCI security list and host
+# firewall allow these ports from the VCN (10.30.0.0/16) only; they are never public.
+services:
+  redis:
+    ports:
+      - "${APP_PRIVATE_IP:?Set APP_PRIVATE_IP to the app VM private address}:6379:6379"
+  judge-api:
+    ports:
+      - "${APP_PRIVATE_IP:?Set APP_PRIVATE_IP}:8081:8080"

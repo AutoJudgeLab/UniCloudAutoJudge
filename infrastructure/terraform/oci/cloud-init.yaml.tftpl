@@ -1,0 +1,33 @@
+#cloud-config
+# Installs Docker and checks out the repository. Role: ${role}
+package_update: true
+packages: [ca-certificates, curl, git, python3]
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - systemctl enable --now docker
+  - git clone --branch ${repository_ref} ${repository_url} /opt/judge/src
+  - mkdir -p /etc/judge && chmod 0700 /etc/judge
+%{ if role == "worker" ~}
+  # Java 25 (Temurin) for the worker JVM.
+  - mkdir -p /opt/java && curl -fsSL https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.1%2B8/OpenJDK25U-jre_aarch64_linux_hotspot_25.0.1_8.tar.gz | tar -xz -C /opt/java --strip-components=1 && ln -sf /opt/java/bin/java /usr/bin/java
+  - iptables -I INPUT 6 -s 10.30.0.0/16 -p tcp -m multiport --dports 9461:9469 -j ACCEPT
+  # Dedicated, size-limited sandbox workspace mounted at the same path for worker and Docker.
+  - groupadd --system --gid 65532 judge-worker || true
+  - useradd --system --uid 65532 --gid 65532 --groups docker --no-create-home --shell /usr/sbin/nologin judge-worker || true
+  - install -m 0644 /opt/judge/src/infrastructure/systemd/judge-work.mount "/etc/systemd/system/$(systemd-escape --path --suffix=mount /var/lib/judge-work)"
+  - install -m 0644 /opt/judge/src/infrastructure/systemd/judge-worker@.service /opt/judge/src/infrastructure/systemd/judge-autoscaler.service /etc/systemd/system/
+  - install -m 0755 /opt/judge/src/infrastructure/autoscaler/judge_autoscaler.py /opt/judge/
+  - systemctl daemon-reload
+  - systemctl enable --now "$(systemd-escape --path --suffix=mount /var/lib/judge-work)"
+  - /opt/judge/src/infrastructure/docker/worker-toolchains/pull-images.sh || true
+  # The operator then copies /etc/judge/worker.env and judge-worker.jar and runs:
+  #   systemctl enable --now judge-autoscaler.service
+%{ else ~}
+  - mkdir -p /opt/judge/backup
+  - iptables -I INPUT 6 -s 10.30.0.0/16 -p tcp -m multiport --dports 6379,8081 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+  - iptables -I INPUT 6 -p udp --dport 443 -j ACCEPT
+  # The operator then copies infrastructure/docker/.env and runs infrastructure/deploy/bootstrap-app.sh
+%{ endif ~}
+  - netfilter-persistent save || true

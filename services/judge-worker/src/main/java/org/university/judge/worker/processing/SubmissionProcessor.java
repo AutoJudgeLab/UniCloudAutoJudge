@@ -36,6 +36,13 @@ public class SubmissionProcessor {
     private final Grader grader;
     private final int maxDeliveries;
     private final Duration uploadBackoff;
+    private org.university.judge.worker.observability.WorkerMetrics metrics;
+
+    /** Optional; absent in unit tests. */
+    @Autowired(required = false)
+    public void setMetrics(org.university.judge.worker.observability.WorkerMetrics metrics) {
+        this.metrics = metrics;
+    }
 
     @Autowired
     public SubmissionProcessor(JudgeApiClient api, Grader grader, WorkerProperties properties) {
@@ -114,8 +121,10 @@ public class SubmissionProcessor {
         if (Thread.currentThread().isInterrupted()) return Disposition.retryLater();
         Disposition stored = store(report, job);
         if (stored.action() == Disposition.Action.ACKNOWLEDGE) {
-            LOG.info("Submission {} result stored; gradingMs={}", submissionId,
-                    (System.nanoTime() - started) / 1_000_000);
+            long gradingNanos = System.nanoTime() - started;
+            LOG.info("Submission {} result stored; gradingMs={}", submissionId, gradingNanos / 1_000_000);
+            var observed = metrics;
+            if (observed != null) observed.graded(report.verdict().name(), job.programmingLanguage(), Duration.ofNanos(gradingNanos));
         }
         return stored;
     }

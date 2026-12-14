@@ -1,0 +1,26 @@
+# Zero trust inside the cluster: the API accepts traffic only from the web edge and Prometheus,
+# and may only talk to its data services, DNS and the Portal (HTTPS).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: judge-api
+spec:
+  podSelector:
+    matchLabels: {app: judge-api}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: judge-web}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+      ports: [{port: 8080, protocol: TCP}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+      ports: [{port: 5432, protocol: TCP}]
+    - to: [{podSelector: {matchLabels: {app: redis}}}]
+      ports: [{port: 6379, protocol: TCP}]
+    - to: [{podSelector: {matchLabels: {app: minio}}}]
+      ports: [{port: 9000, protocol: TCP}]
+    - to: [{namespaceSelector: {}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]}}]
+      ports: [{port: 443, protocol: TCP}]

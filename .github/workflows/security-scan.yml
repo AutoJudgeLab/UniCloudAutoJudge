@@ -1,0 +1,90 @@
+name: Security scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Secret scanning (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The gitleaks CLI is used directly: gitleaks-action requires a paid licence for organisation repositories.
+      # Pull requests and pushes scan only their own commits; the weekly run scans the whole history.
+      - name: Scan commits
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="$BASE_SHA..HEAD" ;;
+            push) if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then range="HEAD~1..HEAD"; else range="$BEFORE_SHA..HEAD"; fi ;;
+            *) range="" ;;
+          esac
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.28.0 \
+            git --redact --verbose --exit-code 1 ${range:+--log-opts="$range"} /repo
+
+  dependencies:
+    name: Vulnerable dependencies and IaC misconfiguration (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Trivy runs from its official image (pinned) instead of the GitHub action.
+      - name: Dependencies (Maven + npm)
+        run: |
+          docker run --rm -v "$PWD:/src" -v "$HOME/.cache/trivy:/root/.cache/trivy" aquasec/trivy:0.68.1 \
+            fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /src
+      - name: Dockerfiles, compose, Kubernetes, Terraform (report only)
+        run: |
+          docker run --rm -v "$PWD:/src" -v "$HOME/.cache/trivy:/root/.cache/trivy" aquasec/trivy:0.68.1 \
+            config --severity HIGH,CRITICAL --exit-code 0 /src
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [java-kotlin, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
+      - if: matrix.language == 'java-kotlin'
+        run: mvn -B -ntp -DskipTests package
+      - uses: github/codeql-action/analyze@v3

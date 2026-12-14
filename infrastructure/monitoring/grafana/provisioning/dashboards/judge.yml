@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: judge
+    folder: UniCloud Judge
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

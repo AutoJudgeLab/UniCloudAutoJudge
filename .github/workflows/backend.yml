@@ -1,0 +1,87 @@
+name: Backend
+
+on:
+  pull_request:
+    paths: ["pom.xml", "modules/**", "services/**", "infrastructure/docker/judge-api/**", "infrastructure/docker/judge-worker/**", ".github/workflows/backend.yml"]
+  push:
+    branches: [main]
+    paths: ["pom.xml", "modules/**", "services/**", "infrastructure/docker/judge-api/**", "infrastructure/docker/judge-worker/**", ".github/workflows/backend.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - run: mvn -B -ntp clean verify
+
+  integration:
+    name: Integration tests (Testcontainers + Docker sandbox)
+    runs-on: ubuntu-latest
+    needs: verify
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Prepare sandbox images for all ten languages (LanguageSandboxIT)
+        run: infrastructure/docker/worker-toolchains/pull-images.sh
+      - run: mvn -B -ntp clean verify -Pintegration-tests
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failsafe-reports
+          path: "**/target/failsafe-reports"
+          retention-days: 7
+
+  images:
+    name: Build and publish images
+    runs-on: ubuntu-latest
+    needs: integration
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        component: [judge-api, judge-worker]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.component }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/${{ matrix.component }}/Dockerfile
+          # OCI Always Free compute is Ampere (arm64).
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ github.sha }}
+            ${{ steps.name.outputs.image }}:main
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}

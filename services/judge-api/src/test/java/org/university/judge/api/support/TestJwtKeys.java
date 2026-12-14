@@ -35,6 +35,7 @@ public final class TestJwtKeys {
         for (var entry : java.util.Map.of("outbox.enabled", "false", "management.health.s3.enabled", "false",
                 "security.authentication-mode", "local",
                 "security.rate-limit.enabled", "false", "worker.transport.enabled", "false",
+                "submission.rate-limit.enabled", "false", "partners.enabled", "false",
                 "management.endpoint.health.group.readiness.include", "readinessState,db",
                 "management.endpoint.health.group.dependencies.include", "db").entrySet()) {
             String prefix = "--" + entry.getKey() + "=";

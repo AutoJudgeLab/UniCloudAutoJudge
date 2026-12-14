@@ -1,0 +1,21 @@
+[Unit]
+Description=UniCloud Judge worker autoscaler (scale-to-zero)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/judge/worker.env
+Environment=AUTOSCALER_BACKEND=systemd
+Environment=AUTOSCALER_MIN=0
+Environment=AUTOSCALER_MAX=2
+Environment=AUTOSCALER_JOBS_PER_WORKER=4
+ExecStart=/usr/bin/python3 -I /opt/judge/judge_autoscaler.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

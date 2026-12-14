@@ -27,6 +27,12 @@ judge:
     # Live deliveries refresh their idle time every third of this interval.
     reclaim-idle: ${WORKER_RECLAIM_IDLE:5m}
     shutdown-grace: ${WORKER_SHUTDOWN_GRACE:2m}
+    scaling:
+      # 0s = run forever. E.g. 120s lets the autoscaler release idle workers (scale-to-zero).
+      idle-shutdown: ${WORKER_IDLE_SHUTDOWN:0s}
+      metrics-enabled: ${WORKER_METRICS_ENABLED:false}
+      metrics-host: ${WORKER_METRICS_HOST:127.0.0.1}
+      metrics-port: ${WORKER_METRICS_PORT:9464}
     api:
       base-url: ${JUDGE_API_BASE_URL:http://localhost:8080}
       token: ${JUDGE_WORKER_TOKEN}
@@ -47,6 +53,9 @@ judge:
       tmpfs-mb: ${WORKER_SANDBOX_TMPFS_MB:64}
       workspace-bytes: ${WORKER_WORKSPACE_BYTES:536870912}
       workspace-files: ${WORKER_WORKSPACE_FILES:10000}
+      # Optional hardening; both must exist on the Docker host (see docs/security/worker-host-hardening.md).
+      runtime: ${WORKER_SANDBOX_RUNTIME:}
+      seccomp-profile: ${WORKER_SANDBOX_SECCOMP_PROFILE:}
       # Container start-up is outside the student's control, so it is not counted against the time limit.
       startup-grace: ${WORKER_SANDBOX_STARTUP_GRACE:2s}
     languages:

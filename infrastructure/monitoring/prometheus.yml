@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/alerts.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["alertmanager:9093"]}]
+
+scrape_configs:
+  # Both API replicas (compose.prod.yml). Requires METRICS_SCRAPE_TOKEN on the API side and the
+  # same value in ./secrets/scrape-token here.
+  - job_name: judge-api
+    metrics_path: /actuator/prometheus
+    http_headers:
+      X-Metrics-Token:
+        files: [/etc/prometheus/scrape-token]
+    static_configs:
+      - targets: ["judge-api:8080", "judge-api-b:8080"]
+
+  # Worker instances on the worker VM: edit targets/workers.json (private IP, ports 9461..9469).
+  - job_name: judge-worker
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/workers.json]
+        refresh_interval: 1m
+
+  - job_name: prometheus
+    static_configs: [{targets: ["localhost:9090"]}]

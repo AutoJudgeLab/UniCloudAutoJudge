@@ -18,7 +18,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.university.judge.api.security.CurrentUser;
 import org.university.judge.api.submission.application.SubmissionQueries;
+import org.university.judge.api.submission.application.SubmissionRateLimiter;
 import org.university.judge.api.submission.application.SubmissionService;
 import org.university.judge.api.submission.domain.SubmissionException;
 
@@ -30,12 +32,18 @@ import org.university.judge.api.submission.domain.SubmissionException;
 @ApiResponse(responseCode = "403", description = "Only students can submit", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "404", description = "Assignment/submission missing or not visible", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "409", description = "Idempotency conflict, deadline, publication, grading or concurrency conflict", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(responseCode = "429", description = "Too many submissions from this student; see Retry-After", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "413", description = "Upload too large", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "503", description = "Storage/database unavailable; retry the same request and key", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class SubmissionController {
     private final SubmissionService service;
     private final SubmissionQueries queries;
-    public SubmissionController(SubmissionService service, SubmissionQueries queries) { this.service = service; this.queries = queries; }
+    private final SubmissionRateLimiter rateLimiter;
+    private final CurrentUser currentUser;
+    public SubmissionController(SubmissionService service, SubmissionQueries queries, SubmissionRateLimiter rateLimiter,
+            CurrentUser currentUser) {
+        this.service = service; this.queries = queries; this.rateLimiter = rateLimiter; this.currentUser = currentUser;
+    }
 
     @PostMapping(value = "/api/assignments/{assignmentId}/submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('STUDENT')")
@@ -46,6 +54,7 @@ public class SubmissionController {
             @RequestPart("file") MultipartFile file,
             @Parameter(schema = @Schema(allowableValues = {"JAVA", "PYTHON", "C", "CPP", "JAVASCRIPT", "TYPESCRIPT", "KOTLIN", "GO", "RUST", "CSHARP"}))
             @RequestPart("programmingLanguage") String programmingLanguage, HttpServletRequest request) throws Exception {
+        rateLimiter.check(currentUser.require().id(), request.getRemoteAddr());
         var parts = request.getParts();
         if ((request.getQueryString() != null && !request.getQueryString().isEmpty()) || parts.size() != 2
                 || parts.stream().filter(part -> part.getName().equals("file")).count() != 1

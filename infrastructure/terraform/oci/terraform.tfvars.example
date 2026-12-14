@@ -1,0 +1,8 @@
+tenancy_ocid         = "ocid1.tenancy.oc1..xxxx"
+user_ocid            = "ocid1.user.oc1..xxxx"
+api_key_fingerprint  = "aa:bb:..."
+api_private_key_path = "~/.oci/oci_api_key.pem"
+region               = "eu-frankfurt-1"
+compartment_ocid     = "ocid1.tenancy.oc1..xxxx"
+ssh_public_key       = "ssh-ed25519 AAAA... you@laptop"
+admin_cidr           = "203.0.113.10/32"

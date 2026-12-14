@@ -42,15 +42,29 @@ public record WorkerProperties(
     public record Limits(Duration timeLimit, int memoryMb, Duration compileTimeLimit, int compileMemoryMb,
             int maxOutputBytes, int storedOutputBytes) { }
 
+    /**
+     * @param runtime        optional OCI runtime for student containers, e.g. {@code runsc} (gVisor); blank = Docker default
+     * @param seccompProfile optional path to a seccomp JSON profile on the Docker host; blank = Docker's default profile
+     */
     public record Sandbox(String dockerBinary, double cpus, int pidsLimit, int tmpfsMb, Duration startupGrace,
             @org.springframework.boot.context.properties.bind.DefaultValue("536870912") long workspaceBytes,
-            @org.springframework.boot.context.properties.bind.DefaultValue("10000") int workspaceFiles) {
+            @org.springframework.boot.context.properties.bind.DefaultValue("10000") int workspaceFiles,
+            @org.springframework.boot.context.properties.bind.DefaultValue("") String runtime,
+            @org.springframework.boot.context.properties.bind.DefaultValue("") String seccompProfile) {
         public Sandbox(String dockerBinary, double cpus, int pidsLimit, int tmpfsMb, Duration startupGrace) {
-            this(dockerBinary, cpus, pidsLimit, tmpfsMb, startupGrace, 536870912, 10000);
+            this(dockerBinary, cpus, pidsLimit, tmpfsMb, startupGrace, 536870912, 10000, "", "");
+        }
+        public Sandbox(String dockerBinary, double cpus, int pidsLimit, int tmpfsMb, Duration startupGrace,
+                long workspaceBytes, int workspaceFiles) {
+            this(dockerBinary, cpus, pidsLimit, tmpfsMb, startupGrace, workspaceBytes, workspaceFiles, "", "");
         }
         @org.springframework.boot.context.properties.bind.ConstructorBinding
         public Sandbox {
             if (workspaceBytes < 1048576 || workspaceFiles < 1) throw new IllegalArgumentException("Invalid workspace limits");
+            runtime = runtime == null ? "" : runtime.trim();
+            seccompProfile = seccompProfile == null ? "" : seccompProfile.trim();
+            if (!runtime.isEmpty() && !runtime.matches("[A-Za-z0-9._-]{1,64}"))
+                throw new IllegalArgumentException("Invalid sandbox runtime name");
         }
     }
 
