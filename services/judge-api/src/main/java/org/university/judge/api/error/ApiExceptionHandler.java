@@ -42,6 +42,15 @@ public class ApiExceptionHandler {
                 request.getRequestURI()));
     }
 
+    @ExceptionHandler(org.university.judge.api.submission.application.SubmissionRateLimitException.class)
+    ResponseEntity<ProblemDetail> submissionRateLimit(org.university.judge.api.submission.application.SubmissionRateLimitException exception,
+                                                      HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()))
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(ApiProblems.create(HttpStatus.TOO_MANY_REQUESTS, "SUBMISSION_RATE_LIMIT_EXCEEDED", exception.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(SubmissionException.class)
     ResponseEntity<ProblemDetail> submission(SubmissionException exception, HttpServletRequest request) {
         HttpStatus status = switch (exception.getCode()) {

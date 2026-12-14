@@ -1,0 +1,10 @@
+[Unit]
+Description=UniCloud Judge off-host backup (PostgreSQL + MinIO -> OCI Object Storage)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/judge/src/infrastructure/backup/judge-backup.sh
+Nice=10
+IOSchedulingClass=idle

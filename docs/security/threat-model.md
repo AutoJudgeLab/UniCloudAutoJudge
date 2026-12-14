@@ -152,3 +152,19 @@ A design document alone does not prove that a security control works.
 Never run destructive security tests against a shared or production host.
 
 Use a disposable, isolated test environment.
+
+---
+
+## Week 3 scenarios (added 14.12.2026)
+
+| # | Scenario (from the week 3 brief) | Control | Evidence |
+|---|---|---|---|
+| T-W3-1 | Infinite loop / memory exhaustion freezes the grader and blocks 400 students | Per-container wall-clock kill, memory/pids limits, TLE/MLE verdict; queue continues; crashed worker → Redis reclaim + API lease; autoscaler starts a fresh worker | `DockerSandboxRunnerIT`, `SandboxIsolationIT.nextStudentIsGradedRightAfterAnInfiniteLoop` (not yet run in CI) |
+| T-W3-2 | Student code reads hidden answers from disk and writes itself a 6.00 | Expected outputs never mounted (stdin only, comparison in the JVM); `--network none`; no credentials in the container; results accepted only from the evaluator identity and validated against the sealed revision | `SandboxIsolationIT` (hidden output, env, metadata) |
+| T-W3-3 | A student calls teacher or grade-writing endpoints | Role checks (`@PreAuthorize`), internal `/internal/**` worker routes with a separate token, blocked at Caddy | existing `AuthorizationProbes`, `WorkerTransportIT` |
+| T-W3-4 | Flood of fake submissions | Per-student limit of 6/min (429), optional per-IP limit, upload limit of 1 MB, auth limits; Cloudflare rate-limit rule at the edge | `SubmissionRateLimiter` (no IT yet) |
+| T-W3-5 | Partner outage blocks results | Async `partner_deliveries` + circuit breaker; acceptance never waits for partners | `CircuitBreakerTest`, SQL checked on PostgreSQL 17 |
+| T-W3-6 | Unauthenticated metrics scraping on the private network | `X-Metrics-Token` (≥ 32 chars, constant-time compare) or ADMIN JWT; still blocked at Caddy | `MetricsScrapeSecurity` |
+| T-W3-7 | Forged/replayed grade events to partners | HMAC-SHA256 signature + Idempotency-Key per delivery | `PartnerHttpClientTest` (RFC 4231 vector) |
+
+Open: inter-module token exchange (INT-01), gVisor rollout and measurement, archive (zip) handling rules before archives are enabled.

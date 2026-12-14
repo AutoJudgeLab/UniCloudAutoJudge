@@ -1,0 +1,84 @@
+# Production stack for one OCI Always Free VM (app host) plus an optional worker host.
+#
+#   docker compose --env-file .env -f compose.yml -f compose.web.yml -f compose.web-production.yml \
+#                  -f compose.prod.yml --profile api --profile web up -d --wait
+#
+# Two API replicas sit behind Caddy so a rolling deploy (infrastructure/deploy/rolling-deploy.sh)
+# never leaves the public endpoint without a ready backend. The worker service is in its own
+# profile and is meant for the separate worker VM (docker.sock access = host root).
+x-api-overrides: &api-overrides
+  restart: unless-stopped
+  environment:
+    SUBMISSION_RATE_LIMIT_ENABLED: "${SUBMISSION_RATE_LIMIT_ENABLED:-true}"
+    SUBMISSION_RATE_LIMIT_PER_STUDENT: "${SUBMISSION_RATE_LIMIT_PER_STUDENT:-6}"
+    PARTNERS_ENABLED: "${PARTNERS_ENABLED:-false}"
+    PARTNER_PORTAL_GRADES_ENABLED: "${PARTNER_PORTAL_GRADES_ENABLED:-false}"
+    PARTNER_PORTAL_GRADES_URL: "${PARTNER_PORTAL_GRADES_URL:-http://localhost:1/unconfigured}"
+    PARTNER_PORTAL_GRADES_TOKEN: "${PARTNER_PORTAL_GRADES_TOKEN:-}"
+    PARTNER_PORTAL_GRADES_HMAC_SECRET: "${PARTNER_PORTAL_GRADES_HMAC_SECRET:-}"
+    PARTNER_ANALYTICS_ENABLED: "${PARTNER_ANALYTICS_ENABLED:-false}"
+    PARTNER_ANALYTICS_URL: "${PARTNER_ANALYTICS_URL:-http://localhost:1/unconfigured}"
+    PARTNER_ANALYTICS_TOKEN: "${PARTNER_ANALYTICS_TOKEN:-}"
+    PARTNER_ANALYTICS_HMAC_SECRET: "${PARTNER_ANALYTICS_HMAC_SECRET:-}"
+    PARTNERS_SEND_COMPLETED_FROM: "${PARTNERS_SEND_COMPLETED_FROM:-1970-01-01T00:00:00Z}"
+    WORKER_TRANSPORT_ENABLED: "true"
+    METRICS_SCRAPE_TOKEN: "${METRICS_SCRAPE_TOKEN:-}"
+
+services:
+  postgres:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  minio:
+    restart: unless-stopped
+
+  judge-api:
+    <<: *api-overrides
+    image: ${JUDGE_API_IMAGE:-online-judge-api:0.1.0-SNAPSHOT}
+
+  # Second replica: identical configuration, separate container, same database/Redis/MinIO.
+  judge-api-b:
+    extends:
+      file: compose.yml
+      service: judge-api
+    <<: *api-overrides
+    image: ${JUDGE_API_IMAGE:-online-judge-api:0.1.0-SNAPSHOT}
+    container_name: judge-api-b
+    ports: !reset []
+
+  judge-web:
+    restart: unless-stopped
+    volumes:
+      - ./judge-web/Caddyfile.ha:/etc/caddy/Caddyfile:ro
+    environment:
+      # Caddy load-balances and health-checks both replicas (see Caddyfile).
+      JUDGE_API_UPSTREAM: "judge-api:8080 judge-api-b:8080"
+
+  judge-worker:
+    profiles: [worker]
+    image: ${JUDGE_WORKER_IMAGE:-online-judge-worker:0.1.0-SNAPSHOT}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/judge-worker/Dockerfile
+    restart: on-failure
+    group_add: ["${DOCKER_GID:-999}"]
+    environment:
+      REDIS_HOST: "${WORKER_REDIS_HOST:-redis}"
+      REDIS_PORT: "${WORKER_REDIS_PORT:-6379}"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
+      JUDGE_API_BASE_URL: "${JUDGE_API_BASE_URL:-http://judge-api:8080}"
+      JUDGE_WORKER_TOKEN: "${JUDGE_WORKER_TOKEN:?JUDGE_WORKER_TOKEN is required}"
+      WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-2}"
+      WORKER_IDLE_SHUTDOWN: "${WORKER_IDLE_SHUTDOWN:-0s}"
+      WORKER_METRICS_ENABLED: "true"
+      WORKER_METRICS_HOST: "0.0.0.0"
+      WORKER_SANDBOX_RUNTIME: "${WORKER_SANDBOX_RUNTIME:-}"
+      WORKER_LANGUAGES: "${WORKER_LANGUAGES:-JAVA,PYTHON,C,CPP}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/judge-work:/var/lib/judge-work
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 150s

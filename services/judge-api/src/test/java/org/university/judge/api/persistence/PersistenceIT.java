@@ -110,14 +110,14 @@ class PersistenceIT {
         assertThat(stageOne.migrate().migrationsExecuted).isEqualTo(1);
         Flyway latest = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .schemas("stage_one_upgrade").defaultSchema("stage_one_upgrade").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(12);
         latest.validate();
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(context.getEnvironment().getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema = 'stage_one_upgrade' AND table_name <> 'flyway_schema_history'
-                """, Integer.class)).isEqualTo(10);
+                """, Integer.class)).isEqualTo(11);
     }
 
     @Test
@@ -130,7 +130,7 @@ class PersistenceIT {
                 + "VALUES (?, 'existing-student', 'existing@example.test', 'existing-test-hash', 'STUDENT')", id);
         Flyway upgraded = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .schemas(schema).defaultSchema(schema).load();
-        assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(8);
+        assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(9);
         upgraded.validate();
         assertThat(jdbc.queryForObject("SELECT password_hash FROM stage_four_upgrade.users WHERE id = ?", String.class, id))
                 .isEqualTo("existing-test-hash");

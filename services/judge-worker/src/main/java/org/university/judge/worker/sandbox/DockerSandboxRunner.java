@@ -175,8 +175,12 @@ public class DockerSandboxRunner implements SandboxRunner {
                 "--security-opt", "no-new-privileges",
                 "--user", containerUser,
                 "--mount", mount,
-                "-w", "/work",
-                request.image()));
+                "-w", "/work"));
+        // Optional stronger isolation: gVisor (runsc) intercepts syscalls in user space, and a custom
+        // seccomp profile narrows the default one further. Both must be installed on the Docker host.
+        if (!sandbox.runtime().isEmpty()) command.addAll(List.of("--runtime", sandbox.runtime()));
+        if (!sandbox.seccompProfile().isEmpty()) command.addAll(List.of("--security-opt", "seccomp=" + sandbox.seccompProfile()));
+        command.add(request.image());
         command.addAll(request.command());
         return command;
     }

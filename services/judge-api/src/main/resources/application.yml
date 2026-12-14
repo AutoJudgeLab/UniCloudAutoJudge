@@ -60,6 +60,13 @@ server:
     include-binding-errors: never
 
 submission:
+  rate-limit:
+    enabled: ${SUBMISSION_RATE_LIMIT_ENABLED:true}
+    per-student: ${SUBMISSION_RATE_LIMIT_PER_STUDENT:6}
+    # 0 disables the per-address limit; enable only when real client IPs reach the API.
+    per-address: ${SUBMISSION_RATE_LIMIT_PER_ADDRESS:0}
+    window: ${SUBMISSION_RATE_LIMIT_WINDOW:1m}
+    fail-closed: ${SUBMISSION_RATE_LIMIT_FAIL_CLOSED:false}
   cleanup:
     enabled: ${SUBMISSION_CLEANUP_ENABLED:true}
     interval: ${SUBMISSION_CLEANUP_INTERVAL:PT1M}
@@ -146,8 +153,36 @@ outbox:
   retry-initial-delay: ${OUTBOX_RETRY_INITIAL_DELAY:1s}
   retry-max-delay: ${OUTBOX_RETRY_MAX_DELAY:5m}
 
+# Outgoing integrations (Team 1 grade book, Team 4 analytics). Off until contracts are confirmed.
+partners:
+  enabled: ${PARTNERS_ENABLED:false}
+  poll-interval: ${PARTNERS_POLL_INTERVAL:PT5S}
+  batch-size: ${PARTNERS_BATCH_SIZE:20}
+  request-timeout: ${PARTNERS_REQUEST_TIMEOUT:PT5S}
+  retry-initial-delay: ${PARTNERS_RETRY_INITIAL_DELAY:PT5S}
+  retry-max-delay: ${PARTNERS_RETRY_MAX_DELAY:PT30M}
+  max-attempts: ${PARTNERS_MAX_ATTEMPTS:50}
+  circuit-failure-threshold: ${PARTNERS_CIRCUIT_FAILURE_THRESHOLD:5}
+  circuit-open-duration: ${PARTNERS_CIRCUIT_OPEN_DURATION:PT30S}
+  send-completed-from: ${PARTNERS_SEND_COMPLETED_FROM:1970-01-01T00:00:00Z}
+  endpoints:
+    portal-grades:
+      enabled: ${PARTNER_PORTAL_GRADES_ENABLED:false}
+      kind: GRADE
+      url: ${PARTNER_PORTAL_GRADES_URL:http://localhost:1/unconfigured}
+      token: ${PARTNER_PORTAL_GRADES_TOKEN:}
+      hmac-secret: ${PARTNER_PORTAL_GRADES_HMAC_SECRET:}
+    analytics:
+      enabled: ${PARTNER_ANALYTICS_ENABLED:false}
+      kind: ANALYTICS
+      url: ${PARTNER_ANALYTICS_URL:http://localhost:1/unconfigured}
+      token: ${PARTNER_ANALYTICS_TOKEN:}
+      hmac-secret: ${PARTNER_ANALYTICS_HMAC_SECRET:}
+
 observability:
   snapshot-interval: ${METRICS_SNAPSHOT_INTERVAL:PT30S}
+  # Static secret for Prometheus (header X-Metrics-Token, >= 32 chars). Empty = ADMIN JWT required.
+  scrape-token: ${METRICS_SCRAPE_TOKEN:}
 
 logging:
   structured:

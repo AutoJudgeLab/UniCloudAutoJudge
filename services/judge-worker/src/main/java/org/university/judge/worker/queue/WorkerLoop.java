@@ -35,6 +35,8 @@ public class WorkerLoop implements SmartLifecycle {
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
 
     private volatile boolean running;
+    private volatile long lastActivityNanos = System.nanoTime();
+    private org.university.judge.worker.observability.WorkerMetrics metrics;
     private Thread loop;
     private ExecutorService pool;
 
@@ -45,6 +47,18 @@ public class WorkerLoop implements SmartLifecycle {
         this.properties = properties;
         this.languages = languages;
         this.slots = new Semaphore(properties.concurrency());
+    }
+
+    /** Optional; absent in unit tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMetrics(org.university.judge.worker.observability.WorkerMetrics metrics) {
+        this.metrics = metrics;
+    }
+
+    /** How long this worker has had nothing queued for it and nothing running; zero while busy. */
+    public java.time.Duration idleFor() {
+        if (!inFlight.isEmpty()) return java.time.Duration.ZERO;
+        return java.time.Duration.ofNanos(System.nanoTime() - lastActivityNanos);
     }
 
     @Override
@@ -94,6 +108,7 @@ public class WorkerLoop implements SmartLifecycle {
                     events = queue.reclaimStale(free, inFlight);
                 }
                 if (events.isEmpty()) events = queue.poll(free, properties.blockTimeout());
+                if (!events.isEmpty()) lastActivityNanos = System.nanoTime();
                 for (QueuedEvent event : events) dispatch(event);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -113,6 +128,7 @@ public class WorkerLoop implements SmartLifecycle {
                 try {
                     handle(event);
                 } finally {
+                    lastActivityNanos = System.nanoTime();
                     inFlight.remove(event.recordId());
                     slots.release();
                 }
@@ -137,8 +153,14 @@ public class WorkerLoop implements SmartLifecycle {
                 }
             }
         });
+        var observed = metrics;
+        if (observed != null) {
+            observed.evaluationStarted();
+            if (event.deliveryCount() <= 1) observed.queueWait(event.fields().get("createdAt"));
+        }
         try {
             Disposition disposition = processor.process(event);
+            if (observed != null) observed.disposition(disposition.action().name());
             switch (disposition.action()) {
                 case ACKNOWLEDGE -> queue.acknowledge(event);
                 case DEAD_LETTER -> queue.deadLetter(event, disposition.reason());
@@ -149,6 +171,7 @@ public class WorkerLoop implements SmartLifecycle {
             LOG.error("Record {} left pending after an unexpected error: {}", event.recordId(), e.toString());
         } finally {
             renewal.interrupt();
+            if (observed != null) observed.evaluationFinished();
         }
     }
 

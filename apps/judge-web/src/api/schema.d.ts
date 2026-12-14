@@ -1519,6 +1519,15 @@ export interface operations {
                     "*/*": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Too many submissions from this student; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Storage/database unavailable; retry the same request and key */
             503: {
                 headers: {

@@ -1,0 +1,18 @@
+# Notifications go to the on-call channel. Replace the webhook URL (Discord/Slack/Teams/Telegram
+# bridge) before starting; keep the real file out of Git if it contains a secret URL.
+route:
+  receiver: on-call
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 2h
+  routes:
+    - matchers: ['severity="ticket"']
+      receiver: on-call
+      repeat_interval: 12h
+
+receivers:
+  - name: on-call
+    webhook_configs:
+      - url: "http://127.0.0.1:9/replace-with-your-webhook"
+        send_resolved: true
