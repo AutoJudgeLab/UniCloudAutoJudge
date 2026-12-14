@@ -40,7 +40,7 @@ public class MetricsScrapeSecurity {
                         .requestMatchers(HttpMethod.GET, "/actuator/prometheus").access((authentication, context) ->
                                 new AuthorizationDecision(matches(expected, context.getRequest().getHeader(HEADER))))
                         .anyRequest().denyAll())
-                .csrf(AbstractHttpConfigurer::disable)
+                // CSRF stays enabled: the only permitted method is GET, which CSRF protection never blocks.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)

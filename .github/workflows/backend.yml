@@ -40,11 +40,8 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - name: Prepare sandbox images used by the worker tests
-        run: |
-          docker pull eclipse-temurin:21-jdk
-          docker pull python:3.13-slim
-          docker pull gcc:14
+      - name: Prepare sandbox images for all ten languages (LanguageSandboxIT)
+        run: infrastructure/docker/worker-toolchains/pull-images.sh
       - run: mvn -B -ntp clean verify -Pintegration-tests
       - uses: actions/upload-artifact@v4
         if: failure()
