@@ -5,7 +5,7 @@
 # Security trade-off (see docs/security/worker-host-hardening.md): mounting /var/run/docker.sock
 # gives this container root-equivalent access to its host. Run it only on a dedicated worker VM
 # that holds no database/API secrets, or prefer the systemd units in infrastructure/systemd.
-FROM maven:3.9-eclipse-temurin-25 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /build
 COPY pom.xml ./
 COPY modules ./modules
